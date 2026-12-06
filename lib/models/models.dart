@@ -30,6 +30,9 @@ class Group {
   final String inviteCode;
   final String? createdBy;
 
+  /// 총무가 지운 모임 (서버 규칙이 옛날 것이라 통째로 못 지웠을 때 표시만 남아요).
+  final bool deleted;
+
   const Group({
     required this.id,
     required this.name,
@@ -37,6 +40,7 @@ class Group {
     this.logo,
     this.inviteCode = '',
     this.createdBy,
+    this.deleted = false,
   });
 
   /// 고를 수 있는 모임 색.
@@ -68,6 +72,7 @@ class Group {
         logo: m['logo'] as String?,
         inviteCode: m['inviteCode'] as String? ?? '',
         createdBy: m['createdBy'] as String?,
+        deleted: m['deleted'] == true,
       );
 }
 

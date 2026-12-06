@@ -86,6 +86,9 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  /// 화면 다시 그리기 (예: 따라하기 다시 켜기).
+  void refresh() => notifyListeners();
+
   /// 체험 모드에서 "누구로 볼지" 바꾸기.
   void actAs(String memberId) => _set(() => _myMemberId = memberId);
 

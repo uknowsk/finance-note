@@ -1,5 +1,6 @@
 import 'package:chongmu_note/data/firestore_repository.dart';
 import 'package:chongmu_note/models/models.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,5 +59,18 @@ void main() {
   test('총무는 나갈 수 없다', () async {
     expect(() => dir.leave(gid, 'boss'), throwsStateError);
     expect((await db.collection('groups').doc(gid).collection('accounts').doc('boss').get()).exists, isTrue);
+  });
+
+  test('내 역할: 총무는 treasurer, 일반 회원은 아님, 가입 안 했으면 둘 다 아님', () async {
+    expect(await dir.myRole(gid, 'boss'), (treasurer: true, president: false));
+    expect(await dir.myRole(gid, 'kim'), (treasurer: false, president: false));
+    await db.collection('groups').doc(gid).collection('config').doc('settings').set({'presidentId': 'm2'}, SetOptions(merge: true));
+    expect(await dir.myRole(gid, 'kim'), (treasurer: false, president: true));
+    expect(await dir.myRole(gid, 'nobody'), (treasurer: false, president: false));
+  });
+
+  test('지운 모임 표시(deleted)를 읽는다', () {
+    expect(Group.fromMap('g', {'name': 'a', 'deleted': true}).deleted, isTrue);
+    expect(Group.fromMap('g', {'name': 'a'}).deleted, isFalse);
   });
 }

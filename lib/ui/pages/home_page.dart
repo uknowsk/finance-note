@@ -9,12 +9,25 @@ import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../../sms/sms_source.dart';
+import '../tutorial.dart';
 import 'card_import_page.dart';
+import 'settings_page.dart' show openInviteSheet;
 import 'ledger_page.dart';
 import 'txn_editor.dart';
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, this.onOpenDues, this.onOpenMeetings, this.onOpenNews, this.onSwitchGroup});
+  const HomePage({
+    super.key,
+    this.onOpenDues,
+    this.onOpenMeetings,
+    this.onOpenNews,
+    this.onOpenLedger,
+    this.onOpenSettings,
+    this.onSwitchGroup,
+  });
+
+  final VoidCallback? onOpenLedger;
+  final VoidCallback? onOpenSettings;
 
   final VoidCallback? onOpenDues;
   final VoidCallback? onOpenMeetings;
@@ -48,6 +61,28 @@ class HomePage extends StatelessWidget {
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverList.list(children: [
+            GettingStartedCard(
+              actions: GuideActions(
+                openSettings: onOpenSettings ?? () {},
+                openLedger: onOpenLedger ?? () {},
+                openDues: onOpenDues ?? () {},
+                openNews: onOpenNews ?? () {},
+                shareInvite: () => openInviteSheet(context),
+                addTxn: (income) => showTxnEditor(context,
+                    preset: Txn(
+                      id: '',
+                      date: DateTime(now.year, now.month, now.day),
+                      type: income ? TxnType.income : TxnType.expense,
+                      category: income
+                          ? Categories.dues
+                          : (settings.expenseCategories.isEmpty
+                              ? Categories.expense.first
+                              : settings.expenseCategories.first),
+                      item: '',
+                      amount: 0,
+                    )),
+              ),
+            ),
             item(AppCard(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
