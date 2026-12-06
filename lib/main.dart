@@ -11,6 +11,7 @@ import 'ui/shell.dart';
 import 'ui/sign_in.dart';
 import 'ui/splash.dart';
 import 'ui/theme.dart';
+import 'ui/tutorial.dart';
 import 'update/update_prompt.dart';
 
 Future<void> main() async {
@@ -20,11 +21,21 @@ Future<void> main() async {
   if (options != null) {
     await Firebase.initializeApp(options: options);
   }
-  runApp(ChongmuNoteApp(useFirebase: options != null, checkUpdates: true));
+  runApp(ChongmuNoteApp(useFirebase: options != null, checkUpdates: true, showIntro: true));
 }
 
 class ChongmuNoteApp extends StatelessWidget {
-  const ChongmuNoteApp({super.key, required this.useFirebase, this.demoState, this.demoExit, this.checkUpdates = false});
+  const ChongmuNoteApp({
+    super.key,
+    required this.useFirebase,
+    this.demoState,
+    this.demoExit,
+    this.checkUpdates = false,
+    this.showIntro = false,
+  });
+
+  /// 처음 깐 사람에게 사용법 소개 보여주기 (테스트에서는 꺼요).
+  final bool showIntro;
 
   final bool useFirebase;
 
@@ -48,7 +59,12 @@ class ChongmuNoteApp extends StatelessWidget {
         home: UpdateWatcher(
           enabled: checkUpdates,
           push: useFirebase,
-          child: SplashGate(child: useFirebase ? const AuthGate() : _DemoRoot(state: demoState, exit: demoExit)),
+          child: SplashGate(
+            child: FirstRunGate(
+              enabled: showIntro,
+              child: useFirebase ? const AuthGate() : _DemoRoot(state: demoState, exit: demoExit),
+            ),
+          ),
         ),
       );
 }

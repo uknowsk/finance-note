@@ -11,6 +11,7 @@ import '../format.dart';
 import '../group_exit.dart';
 import '../invite.dart';
 import '../theme.dart';
+import '../tutorial.dart';
 import '../widgets/common.dart';
 import '../widgets/group_avatar.dart';
 import '../widgets/sheet.dart';
@@ -120,7 +121,7 @@ class SettingsPage extends StatelessWidget {
               tile(
                 '초대코드',
                 value: s.group!.inviteCode,
-                onTap: () => showAppSheet(context, (_) => const _InviteSheet(), scrollable: false),
+                onTap: () => showAppSheet(context, (_) => const InviteSheet(), scrollable: false),
               ),
               if (onSwitchGroup != null) tile('다른 모임 보기 · 새 모임', onTap: onSwitchGroup),
             ]),
@@ -216,6 +217,12 @@ class SettingsPage extends StatelessWidget {
             const SectionHeader('앱 정보'),
             group([
               tile('버전', trailing: const _VersionText()),
+              tile('사용법 다시 보기', onTap: () async {
+                await openIntroTutorial(context);
+                final gid = s.group?.id;
+                if (gid != null) await TutorialPrefs.setGuideHidden(gid, false);
+                s.refresh();
+              }),
               if (UpdateWatcher.of(context)?.enabled ?? false)
                 tile('업데이트 확인', onTap: () => UpdateWatcher.of(context)!.check(manual: true)),
               tile('데이터', value: repo.isDemo ? '체험 모드' : '실시간 동기화'),
@@ -545,8 +552,8 @@ class _AskTextState extends State<_AskText> {
 }
 
 /// 초대코드 보기·복사·새로 만들기.
-class _InviteSheet extends StatelessWidget {
-  const _InviteSheet();
+class InviteSheet extends StatelessWidget {
+  const InviteSheet({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -847,13 +854,17 @@ class _CategoryEditorState extends State<_CategoryEditor> {
   }
 }
 
+/// 회원 초대하기 창 (초대코드 + 카톡 보내기).
+Future<void> openInviteSheet(BuildContext context) =>
+    showAppSheet(context, (_) => const InviteSheet(), scrollable: false);
+
 /// 실수로 지우지 않게 모임 이름을 똑같이 써야 지울 수 있어요.
 class DeleteGroupDialog extends StatefulWidget {
-  const DeleteGroupDialog({super.key, required this.name, required this.txnCount, required this.memberCount});
+  const DeleteGroupDialog({super.key, required this.name, this.txnCount, this.memberCount});
 
   final String name;
-  final int txnCount;
-  final int memberCount;
+  final int? txnCount;
+  final int? memberCount;
 
   @override
   State<DeleteGroupDialog> createState() => _DeleteGroupDialogState();
@@ -881,7 +892,7 @@ class _DeleteGroupDialogState extends State<DeleteGroupDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '장부 기록 ${widget.txnCount}건, 회원 ${widget.memberCount}명, 모임 기록·공지·메시지가 모두 지워져요. '
+              '${widget.txnCount == null ? '장부 기록, 회원 명단' : '장부 기록 ${widget.txnCount}건, 회원 ${widget.memberCount}명'}, 모임 기록·공지·메시지가 모두 지워져요. '
               '모든 회원의 폰에서도 사라지고, 되돌릴 수 없어요.',
             ),
             const SizedBox(height: 14),

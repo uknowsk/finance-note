@@ -7,6 +7,8 @@ import '../data/auth_service.dart';
 import '../data/firestore_repository.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
+import 'pages/ledger_page.dart' show confirm;
+import 'pages/settings_page.dart' show DeleteGroupDialog;
 import 'shell.dart';
 import 'group_exit.dart';
 import 'invite.dart';
@@ -115,7 +117,9 @@ class _GroupViewState extends State<_GroupView> {
             state: _state!,
             child: ListenableBuilder(
               listenable: _state!,
-              builder: (_, _) => _state!.ready
+              builder: (_, _) => _state!.group?.deleted ?? false
+                  ? _PendingPage(gid: widget.gid, user: widget.user, dir: widget.dir, onBack: widget.onSwitch)
+                  : _state!.ready
                   ? AppShell(
                       onSignOut: AuthService.signOut,
                       onSwitchGroup: widget.onSwitch,
@@ -283,7 +287,18 @@ class _GroupTile extends StatelessWidget {
       stream: dir.group(gid),
       builder: (context, g) {
         final group = g.data;
-        if (group == null) return const SizedBox.shrink();
+        if (group == null || group.deleted) {
+          // 아직 불러오는 중이면 비워 두고, 지워진 모임이면 목록에서 뺄 수 있게.
+          if (g.connectionState != ConnectionState.active) return const SizedBox.shrink();
+          return AppCard(
+            child: Row(children: [
+              const Icon(Icons.delete_outline_rounded, color: AppColors.gray),
+              const SizedBox(width: 12),
+              Expanded(child: Text('${group?.name ?? '이 모임'}은 지워졌어요', style: tt.bodyMedium)),
+              TextButton(onPressed: () => dir.forget(gid, uid), child: const Text('목록에서 빼기')),
+            ]),
+          );
+        }
         return StreamBuilder<MyGroupStatus>(
           stream: dir.status(gid, uid),
           builder: (context, st) {
@@ -313,7 +328,12 @@ class _GroupTile extends StatelessWidget {
                       ]),
                     ),
                     if (status == MyGroupStatus.joined)
-                      const Icon(Icons.chevron_right_rounded, color: AppColors.gray)
+                      IconButton(
+                        key: Key('groupMenu_$gid'),
+                        tooltip: '나가기 · 지우기',
+                        icon: const Icon(Icons.more_horiz_rounded, color: AppColors.gray),
+                        onPressed: () => _menu(context, group),
+                      )
                     else if (status != null)
                       TextButton(
                         onPressed: () => dir.forget(gid, uid),
@@ -327,6 +347,49 @@ class _GroupTile extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// 모임 목록에서 바로 나가기·지우기 (테스트로 만든 모임 정리용).
+  Future<void> _menu(BuildContext context, Group group) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final role = await dir.myRole(gid, uid);
+    if (!context.mounted) return;
+    final canDelete = role.treasurer || role.president;
+    final pick = await showCupertinoModalPopup<String>(
+      context: context,
+      builder: (c) => CupertinoActionSheet(
+        title: Text(group.name),
+        message: Text(canDelete ? '테스트로 만든 모임은 여기서 지울 수 있어요.' : '모임에서 나가도 명단의 이름과 회비 기록은 남아요.'),
+        actions: [
+          if (!role.treasurer)
+            CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, 'leave'), child: const Text('모임 나가기')),
+          if (canDelete)
+            CupertinoActionSheetAction(
+              key: const Key('pickerDelete'),
+              isDestructiveAction: true,
+              onPressed: () => Navigator.pop(c, 'delete'),
+              child: const Text('모임 지우기'),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: const Text('닫기')),
+      ),
+    );
+    if (!context.mounted || pick == null) return;
+    try {
+      if (pick == 'delete') {
+        final ok = await showDialog<bool>(context: context, builder: (_) => DeleteGroupDialog(name: group.name));
+        if (ok != true) return;
+        await dir.deleteGroup(gid, uid);
+        showDone(messenger, '"${group.name}" 모임을 지웠어요');
+      } else {
+        final ok = await confirm(context, '"${group.name}"에서 나갈까요?', '다시 들어오려면 초대코드로 가입 신청을 해야 해요.');
+        if (!ok) return;
+        await dir.leave(gid, uid);
+        showDone(messenger, '모임에서 나왔어요');
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e is StateError ? e.message : '$e')));
+    }
   }
 }
 
@@ -345,7 +408,8 @@ class _PendingPage extends StatelessWidget {
         body: StreamBuilder<Group?>(
           stream: dir.group(gid),
           builder: (context, g) {
-            final gone = g.connectionState == ConnectionState.active && g.data == null;
+            final gone =
+                (g.connectionState == ConnectionState.active && g.data == null) || (g.data?.deleted ?? false);
             final tt = Theme.of(context).textTheme;
             return Center(
               child: Padding(

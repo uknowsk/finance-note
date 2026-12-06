@@ -41,6 +41,8 @@ class _AppShellState extends State<AppShell> {
             onOpenDues: () => setState(() => _index = 2),
             onOpenMeetings: () => setState(() => _index = 3),
             onOpenNews: () => setState(() => _index = 4),
+            onOpenLedger: () => setState(() => _index = 1),
+            onOpenSettings: () => setState(() => _index = 5),
             onSwitchGroup: widget.onSwitchGroup,
           ),
         1 => const LedgerPage(),

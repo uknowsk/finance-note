@@ -354,26 +354,58 @@ class GroupDirectory {
   }
 
   /// 모임 지우기 (총무·회장). 기록·명단·공지·메시지까지 모두 지워요. 되돌릴 수 없어요.
+  ///
+  /// 서버 보안 규칙을 아직 새로 안 붙여넣었으면 모임 통째로 지우기가 막혀요.
+  /// 그래도 먼저 "지운 모임" 표시를 하고 초대코드를 없애서, 모든 회원 화면에서는 사라지게 해요.
   Future<void> deleteGroup(String gid, String uid) async {
     final g = _group(gid);
-    // 1단계: 내용물. (설정·계정은 마지막까지 남겨야 권한 확인이 돼요)
+    final code = (await g.get()).data()?['inviteCode'] as String?;
+
+    // 1단계: 지운 모임 표시 (총무는 옛날 규칙에서도 돼요. 회장은 안 될 수 있어요)
+    var marked = false;
+    try {
+      await g.update({'deleted': true, 'deletedAt': FieldValue.serverTimestamp()});
+      marked = true;
+    } catch (_) {}
+    if (code != null && code.isNotEmpty) {
+      try {
+        await _db.collection('invites').doc(code).delete();
+      } catch (_) {}
+    }
+
+    // 2단계: 내용물 → 설정·계정·모임 한 번에 (설정·계정은 마지막까지 남겨야 권한 확인이 돼요)
+    try {
     for (final name in const ['transactions', 'meetings', 'notices', 'messages', 'members', 'joinRequests']) {
       await _deleteAll(g.collection(name));
     }
-    // 2단계: 설정 + 계정 + 초대코드 + 모임 한 번에
-    final code = (await g.get()).data()?['inviteCode'] as String?;
-    final accounts = await g.collection('accounts').get();
     final b = _db.batch();
     for (final d in (await g.collection('config').get()).docs) {
       b.delete(d.reference);
     }
-    for (final d in accounts.docs) {
+      for (final d in (await g.collection('accounts').get()).docs) {
       b.delete(d.reference);
     }
-    if (code != null) b.delete(_db.collection('invites').doc(code));
     b.delete(g);
     await b.commit();
+    } catch (e) {
+      // 표시까지 됐으면 회원들 화면에선 이미 사라져요. 남은 찌꺼기는 아무도 못 봐요.
+      if (!marked) {
+        throw StateError('모임을 지우지 못했어요. 총무에게 부탁하거나, 서버 보안 규칙을 새로 붙여넣어 주세요. ($e)');
+      }
+    }
     await _forgetGroup(gid, uid);
+  }
+
+  /// 이 모임에서 내가 총무인지, 회장인지 (모임 목록에서 지우기 메뉴를 보여줄지 정할 때).
+  Future<({bool treasurer, bool president})> myRole(String gid, String uid) async {
+    final acc = (await _group(gid).collection('accounts').doc(uid).get()).data();
+    if (acc == null) return (treasurer: false, president: false);
+    var president = false;
+    try {
+      final cfg = (await _group(gid).collection('config').doc('settings').get()).data();
+      president = cfg?['presidentId'] != null && cfg?['presidentId'] == acc['memberId'];
+    } catch (_) {}
+    return (treasurer: acc['role'] == 'treasurer', president: president);
   }
 
   Future<void> _deleteAll(CollectionReference<Map<String, dynamic>> c) async {
